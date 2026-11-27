@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NC Constructed Wetland Design Assistant</title>
+
+    <!-- Leaflet & Leaflet.draw CSS-->
+     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.css" />
+
+    <!-- Custom Styles -->
+     <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+    <header>
+        <h1>NC Constructed Stormwater Wetland Design Assistant</h1>
+        <p>BIOE 434 Ecological Engineering | Preliminary Design Tool (Not for Construction)</p>
+    </header>
+
+    <main class="container">
+        <!-- LEFT PANEL: INPUTS & CONTROLS -->
+         <section class="sidebar">
+            <h2>1. Draw Site Polygons</h2>
+            <p class="hint">Use the map buttons below to draw your contributing drainage area and proposed wetland area in North Carolina.</p>
+
+            <div class="draw-buttons">
+                <button id="btn-draw-drainage" class="btn-secondary">Draw Drainage Area</button>
+                <button id="btn-draw-wetland" class="btn-secondary">Draw Wetland Area</button>
+                <button id="btn-clear-map" class="btn-danger">Clear Polygons</button>
+            </div>
+
+            <div class="polygon-readout">
+                <p><strong>Drainage Area:</strong> <span id="readout-drainage">Not drawn</span></p>
+                <p><strong>Available Wetland Area:</strong> <span id="readout-wetland">Not drawn</span></p>
+                <p><strong>Nearest NOAA Station:</strong> <span id="readout-station">Draw polygon in NC</span></p>
+            </div>
+
+            <hr />
+
+            <h2>2. Site &amp; Storm Parameters</h2>
+
+            <label for="storm-select">Design Storm (NOAA Atlas 14):</label>
+            <select id="storm-select">
+                <option value="1yr_24hr">1-Year, 24-Hour Storm</option>
+                <option value="2yr_24hr">2-Year, 24-Hour Storm</option>
+                <option value="10yr_24hr">10-Year, 24-Hour Storm</option>
+                <option value="wq_1in">1-Inch Water Quality Storm</option>
+            </select>
+
+            <label for="method-select">Runoff Calculation Method:</label>
+            <select id="method-select">
+                <option value="simple">Simple Method (NC DEQ)</option>
+                <option value="cn">NRCS Curve Number (CN)</option>
+            </select>
+
+            <label for="impervious-input">Percent Impervious Area (%):</label>
+            <input type="number" id="impervious-input" min="0" max="100" value="45" />
+
+            <label for="hsg-select">Hydrologic Soil Group (HSG):</label>
+            <select id="hsg-select">
+                <option value="A">Group A (High infiltration / Sandy)</option>
+                <option value="B">Group B (Moderate infiltration)</option>
+                <option value="C" selected>Group C (Low infiltration / Clayey)</option>
+                <option value="D">Group D (Very low infiltration)</option>
+                <option value="Unknown">Unknown (Requires soil test)</option>
+            </select>
+
+            <button id="btn-design" class="btn-primary">Design Wetland</button>
+            <div id="error-box" class="error-box hidden"></div>
+         </section>
+
+         <!-- RIGHT PANEL: INTERACTIVE MAP -->
+          <section class="map-section">
+            <div id="map"></div>
+          </section>
+    </main>
+
+    <!-- RESULTS DASHBOARD (Hidden until "Design Wetland" is clicked) -->
+     <section id="results-section" class="results-container hidden">
+        <div class="results-header">
+            <h2>Preliminary Wetland Design Summary</h2>
+            <button id="btn-print" class="btn-secondary">Print / Save as PDF</button>
+        </div>
+
+        <div id="feasibility-banner" class="banner"></div>
+
+        <!-- Core Hydrology & Sizing Summary -->
+         <div class="results-grid">
+            <div class="card">
+                <h3>Site &amp; Hydrology Summary</h3>
+                <ul id="summary-hydrology"></ul>
+            </div>
+            <div class="card">
+                <h3>Layout &amp; Outlet Concept</h3>
+                <ul id="summary-layout"></ul>
+            </div>
+         </div>
+
+         <!-- Soil & Liner Warning -->
+          <div class="card">
+            <h3>Soil Preparation &amp; Liner Guidance</h3>
+            <p id="summary-soil"></p>
+          </div>
+
+          <!-- Wetland Zones Table -->
+           <div class="card">
+            <h3>Wetland Zone Sizing</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Zone</th>
+                        <th>% of Wetland</th>
+                        <th>Area (ft²)</th>
+                        <th>Target Depth</th>
+                    </tr>
+                </thead>
+                <tbody id="table-zones"></tbody>
+            </table>
+           </div>
+
+           <!-- Design Criteria Pass/Fail Table -->
+            <div class="card">
+                <h3>NC Design Criteria Check</h3>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Design Criterion</th>
+                            <th>NC Requirement</th>
+                            <th>Calculated / Specified</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="table-criteria"></tbody>
+                </table>
+            </div>
+
+            <!-- Plant Recommendations -->
+             <div class="card">
+                <h3>North Carolina Plant Recommendations</h3>
+                <p id="planting-totals"></p>
+                <div id="plant-recommendations"></div>
+             </div>
+
+             <!-- Construction & Maintenance -->
+              <div class="card">
+                <h3>Construction &amp; Maintenance Guidance</h3>
+                <ul>
+                    <li><strong>Erosion &amp; Scour Protection:</strong> Stabilize the inlet, outlet, and perimeter side slopes immediately with riprap/matting and non-clumping turf grass. Do not plant trees or woody shrubs on dam or perimeter fill slopes.</li>
+                    <li><strong>Planting &amp; Establishment:</strong> Place all species in their designated water-depth zones. Water and inspect new plantings frequently during the first growing season and replace failed vegetation.</li>
+                    <li><strong>Routine &amp; Post-Storm Inspection:</strong> Inspect the wetland routinely and after major storms (&gt;1 inch) for bank erosion, animal burrows, or standing water issues.</li>
+                    <li><strong>Outlet &amp; Trash Rack Maintenance:</strong> Inspect and clear debris from the outlet riser and trash rack to maintain the 2–5 day drawdown time.</li>
+                    <li><strong>Invasive Species Control:</strong> Monitor regularly for invasive species (e.g., <em>Phragmites australis</em>) and aggressive monocultures (e.g., cattails) and remove them promptly.</li>
+                    <li><strong>Forebay Sediment Removal:</strong> Measure sediment buildup in the forebay annually and dredge when sediment reduces forebay depth by 50% or more.</li>
+                    <li><strong>Maintenance Log:</strong> Keep a written inspection and maintenance log documenting dates, sediment depths, trash rack cleanings, and plant replacements.</li>
+                </ul>
+              </div>
+
+              <p class="disclaimer">
+                <strong>Disclaimer:</strong> This tool generates a preliminary educational design based on NOAA Atlas 14 rainfall data and NC DEQ stormwater wetland guidelines. It is <strong>not</strong> a construction-ready engineering design. Actual construction requires a professional site survey, geotechnical/soil investigation, groundwater evaluation, permitting, and sealed engineering plans.
+              </p>
+     </section>
+
+     <!-- External Libraries Used (Leaflet, Leaflet.draw, Turf.js) -->
+      <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+      <script src ="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.js"></script>
+      <script src="https://unpkg.com/@turf/turf@6/turf.min.js"></script>
+
+      <!-- Created Project Scripts Used -->
+       <script src="rainfall.js"></script>
+       <script src="plants.js"></script>
+       <script src="hydrology.js"></script>
+       <script src="app.js"></script>
+</body>
+</html>
